@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>App con filtro per date</title>
+<style>
+:root {
+  --bg: #f3f5f7;
+  --surface: #ffffff;
+  --text: #1c2530;
+  --muted: #5d6b79;
+  --line: #d5dbe1;
+  --accent: #1f5f8b;
+  --accent-text: #ffffff;
+  --err: #b3261e;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141a20; --surface: #1d252d; --text: #e8edf2; --muted: #9aa8b5;
+    --line: #34404b; --accent: #6fb3e0; --accent-text: #0e1a24; --err: #ff8a80; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141a20; --surface: #1d252d; --text: #e8edf2; --muted: #9aa8b5;
+  --line: #34404b; --accent: #6fb3e0; --accent-text: #0e1a24; --err: #ff8a80; color-scheme: dark;
+}
+html { height: 100%; scroll-padding-top: env(safe-area-inset-top, 0px); }
+body {
+  margin: 0; height: 100%; display: flex; flex-direction: column;
+  background: var(--bg); color: var(--text);
+  font-family: "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 17px; line-height: 1.5;
+}
+body::before {
+  content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px);
+  background: var(--surface); z-index: 30;
+}
+header {
+  flex: none; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20;
+  background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.bar {
+  padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+}
+.bar h1 { font-size: 1.1rem; margin: 0; font-weight: 600; }
+.azioni { display: flex; gap: 8px; }
+.azioni button {
+  font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px; padding: 9px 16px;
+  border: 1px solid var(--accent);
+}
+.azioni label {
+  font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px; padding: 9px 16px;
+  border: 1px solid var(--accent); line-height: normal; display: inline-block; box-sizing: border-box;
+}
+.nascosto { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); }
+#filtroBtn { background: var(--accent); color: var(--accent-text); }
+#uploadBtn, #eliminaBtn { background: transparent; color: var(--accent); }
+#eliminaBtn { border-color: var(--line); color: var(--text); }
+.azioni button:disabled { opacity: .45; cursor: not-allowed; }
+.azioni { flex: 1 1 260px; align-items: center; }
+.azioni .ico { padding: 0; width: 42px; height: 42px; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+#cerca {
+  flex: 1 1 120px; min-width: 0; font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; height: 42px; box-sizing: border-box;
+}
+@media (max-width: 560px) { .bar h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
+#filtroBtn[aria-expanded="true"] { outline: 2px solid var(--text); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#pannello {
+  padding: 0 16px; display: grid; grid-template-rows: 0fr; transition: grid-template-rows .22s ease;
+}
+#pannello.aperto { grid-template-rows: 1fr; }
+#pannello > div { overflow: hidden; }
+.campi { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; padding: 4px 0 16px; }
+.campi label { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; color: var(--muted); flex: 1 1 150px; }
+.campi input {
+  font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px;
+}
+.campi button {
+  font: inherit; cursor: pointer; color: var(--text); background: transparent;
+  border: 1px solid var(--line); border-radius: 8px; padding: 9px 14px;
+}
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#info { flex: none; margin: 0; padding: 10px 16px 6px; font-size: .9rem; color: var(--muted); }
+#info.errore { color: var(--err); }
+#testo {
+  flex: 1; min-height: 0; width: 100%; box-sizing: border-box;
+  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
+  background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  padding: 8px 16px 16px; margin: 0; overflow-wrap: anywhere;
+  font: inherit;
+}
+#testo.vuoto { color: var(--muted); padding-top: 16px; }
+#testo ul { list-style: none; margin: 0; padding: 0; }
+#testo li { display: grid; grid-template-columns: auto 9.5em 1fr; align-items: start; gap: 12px; padding: 9px 6px; border-bottom: 1px solid var(--line); }
+#testo li:last-child { border-bottom: 0; }
+#testo .quando { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+#testo .senza { color: var(--muted); }
+#testo li span:last-child { white-space: pre-line; }
+#testo li input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
+#testo li.sel { background: rgba(127, 127, 127, .16); }
+#testo li.gr { display: flex; align-items: center; gap: 12px; font-weight: 600; padding: 8px 6px; }
+#testo li.gr.m { background: var(--accent); color: var(--accent-text); border-radius: 6px; margin-top: 12px; padding: 10px 8px; }
+#testo li.gr.m input { accent-color: var(--accent-text); }
+#testo li.gr.s { background: rgba(127, 127, 127, .24); border-radius: 6px; margin-top: 6px; }
+#testo li.gr.g { color: var(--accent); }
+@media (max-width: 480px) { #testo li { grid-template-columns: auto 1fr; gap: 2px 12px; } #testo li input { grid-row: 1 / span 2; } }
+@media (prefers-reduced-motion: reduce) { #pannello { transition: none; } }
+footer { flex: none; background: var(--surface); border-top: 1px solid var(--line); }
+.piede { padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.piede button { font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px; padding: 9px 16px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); }
+.piede button:disabled { opacity: .45; cursor: not-allowed; }
+.piede .ico { padding: 0; width: 42px; height: 42px; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+#pdfNota { font-size: .9rem; color: var(--muted); }
+.piede #annullaBtn { margin-left: auto; background: transparent; color: var(--text); border-color: var(--line); }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>Lettore testo</h1>
+    <div class="azioni">
+      <button id="filtroBtn" class="ico" type="button" aria-expanded="false" aria-controls="pannello" aria-label="Filtro per date" title="Filtro per date"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg></button>
+      <label id="uploadBtn" class="ico" for="file" role="button" tabindex="0" aria-label="Carica file" title="Carica file"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg></label>
+      <button id="eliminaBtn" class="ico" type="button" disabled aria-label="Elimina file" title="Elimina file"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>
+      <input type="search" id="cerca" placeholder="Cerca nel testo" aria-label="Cerca nel testo" autocomplete="off">
+    </div>
+  </div>
+  <div id="pannello">
+    <div>
+      <div class="campi">
+        <label>Data inizio <input type="date" id="inizio"></label>
+        <label>Data fine <input type="date" id="fine"></label>
+        <button type="button" id="azzera">Azzera</button>
+      </div>
+    </div>
+  </div>
+</header>
+<main>
+  <p id="info" role="status"></p>
+  <div id="testo" class="vuoto" tabindex="0" role="region" aria-label="Testo caricato">Premi Upload per caricare un file .txt.</div>
+</main>
+<footer>
+  <div class="piede">
+    <button id="pdfBtn" class="ico" type="button" disabled aria-label="Crea PDF" title="Crea PDF"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><text x="12" y="18" text-anchor="middle" font-size="6" font-weight="700" font-family="sans-serif" fill="currentColor" stroke="none">PDF</text></svg></button>
+    <button id="txtBtn" class="ico" type="button" disabled aria-label="Crea TXT" title="Crea TXT"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/><path d="M9 12h6M9 15h6M9 18h4"/></svg></button>
+    <span id="pdfNota" role="status"></span>
+    <button id="annullaBtn" type="button" disabled>Annulla selezioni</button>
+  </div>
+</footer>
+<input type="file" id="file" class="nascosto" accept=".txt,text/plain" tabindex="-1">
+<script src="pdf-lib.min.js"></script>
+<script>
+const el = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, "0");
+const fmt = iso => { const [y, m, d] = iso.split("-"); return d + "/" + m + "/" + y; };
+let nomeFile = "", voci = [], visCount = 0;
+let downloads = null, pdfOk = false, creando = false, msgPdf = "";
+
+// Dentro Claude il salvataggio passa dalla capability downloads; fuori si usa il download normale del browser
+Promise.race([
+  Promise.resolve().then(() => (window.claude ? claude.use("downloads") : null)),
+  new Promise(r => setTimeout(() => r(null), 1500))
+])
+  .then(d => { downloads = d || null; })
+  .catch(() => { downloads = null; })
+  .then(() => { pdfOk = true; aggiornaPdf(); });
+
+async function salva(nome, dati, tipo) {
+  if (downloads) { await downloads.save({ filename: nome, data: dati }); return; }
+  const url = URL.createObjectURL(new Blob([dati], { type: tipo }));
+  const a = document.createElement("a");
+  a.href = url; a.download = nome;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+function aggiornaPdf() {
+  const n = voci.filter(v => v.sel).length;
+  const b = el("pdfBtn");
+  b.disabled = pdfOk !== true || creando || !n;
+  el("txtBtn").disabled = b.disabled;
+  el("txtBtn").setAttribute("aria-label", n ? "Crea TXT (" + n + " selezionate)" : "Crea TXT");
+  el("txtBtn").title = el("txtBtn").getAttribute("aria-label");
+  el("annullaBtn").disabled = !n;
+  b.setAttribute("aria-label", n ? "Crea PDF (" + n + " selezionate)" : "Crea PDF");
+  b.title = b.getAttribute("aria-label");
+  el("pdfNota").textContent = msgPdf || (pdfOk === null ? "Il salvataggio di file non è disponibile in questa vista." : (n ? "" : "Seleziona almeno una riga."));
+}
+
+// Il font standard del PDF non contiene emoji e simboli fuori dall’alfabeto latino
+function pulisci(t) {
+  return String(t)
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u200E\u200F]/gu, "")
+    .replace(/[^\n\u0020-\u007E\u00A0-\u00FF\u2018\u2019\u201C\u201D\u2013\u2014\u2022\u2026\u20AC]/g, "?");
+}
+
+// PDF: il testo latino usa il font del PDF; emoji e altri simboli vengono disegnati come piccole immagini
+const RE_LATINO = /^[\u0020-\u007E\u00A0-\u00FF\u2018\u2019\u201C\u201D\u2013\u2014\u2022\u2026\u20AC]+$/;
+const segmenta = t => (typeof Intl !== "undefined" && Intl.Segmenter)
+  ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(t), x => x.segment)
+  : Array.from(t);
+
+function pulisciPdf(t) {
+  return String(t).normalize("NFC")
+    .replace(/[\u200B\u200C\u200E\u200F\u202A-\u202E\uFEFF]/g, "")
+    .replace(/\t/g, " ")
+    .replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, "");
+}
+
+// Disegna un simbolo con il font del dispositivo e lo restituisce come PNG trasparente
+function glifoPng(cl) {
+  const S = 96, c = document.createElement("canvas");
+  c.width = S; c.height = S;
+  const g = c.getContext("2d");
+  g.font = "72px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji','Segoe UI Symbol',system-ui,sans-serif";
+  g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#000";
+  g.fillText(cl, S / 2, S / 2 + 4);
+  return c.toDataURL("image/png");
+}
+
+// Va a capo il testo (parole intere quando possibile); larg() misura ogni carattere o simbolo
+function spezza(testo, larg, max) {
+  const righe = [];
+  const spazio = { s: " ", img: false };
+  testo.split("\n").forEach(par => {
+    const cl = segmenta(par).map(x => ({ s: x, img: !RE_LATINO.test(x) }));
+    const parole = [];
+    let cur = [];
+    cl.forEach(c => { if (c.s === " ") { parole.push(cur); cur = []; } else cur.push(c); });
+    parole.push(cur);
+    let riga = [], w = 0;
+    parole.forEach(parola => {
+      const wp = parola.reduce((a, c) => a + larg(c), 0);
+      if (riga.length && w + larg(spazio) + wp > max) { righe.push(riga); riga = []; w = 0; }
+      else if (riga.length) { riga.push(spazio); w += larg(spazio); }
+      parola.forEach(c => {
+        const wc = larg(c);
+        if (riga.length && w + wc > max) { righe.push(riga); riga = []; w = 0; }
+        riga.push(c); w += wc;
+      });
+    });
+    righe.push(riga);
+  });
+  return righe;
+}
+
+async function creaPdf() {
+  const sel = voci.filter(v => v.sel);
+  if (!sel.length || pdfOk !== true) return;
+  if (!window.PDFLib) { msgPdf = "Libreria PDF non caricata: ricarica la pagina."; aggiornaPdf(); return; }
+  creando = true; msgPdf = ""; aggiornaPdf();
+  try {
+    const { PDFDocument, StandardFonts } = window.PDFLib;
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const W = 595.28, H = 841.89, M = 42.5, COL = 108, LH = 14.2, SIZE = 10, IMG = SIZE * 1.15;
+    const larghezze = new Map();
+    const larg = c => {
+      if (c.img) return IMG;
+      let w = larghezze.get(c.s);
+      if (w === undefined) { w = font.widthOfTextAtSize(c.s, SIZE); larghezze.set(c.s, w); }
+      return w;
+    };
+    const immagini = new Map();
+    const immagine = async cl => {
+      if (!immagini.has(cl)) immagini.set(cl, await doc.embedPng(glifoPng(cl)));
+      return immagini.get(cl);
+    };
+    let pag = doc.addPage([W, H]);
+    let y = H - M - SIZE;
+    for (const v of sel) {
+      const righe = spezza(pulisciPdf(v.rest), larg, W - 2 * M - COL);
+      for (let i = 0; i < righe.length; i++) {
+        if (y < M) { pag = doc.addPage([W, H]); y = H - M - SIZE; }
+        if (i === 0) pag.drawText(v.t !== null ? v.quando : "Senza data", { x: M, y, size: SIZE, font: bold });
+        let x = M + COL, buf = "", xBuf = x;
+        for (const c of righe[i]) {
+          if (c.img) {
+            if (buf) { pag.drawText(buf, { x: xBuf, y, size: SIZE, font }); buf = ""; }
+            const im = await immagine(c.s);
+            pag.drawImage(im, { x, y: y - SIZE * 0.2, width: IMG, height: IMG });
+            x += IMG;
+          } else {
+            if (!buf) xBuf = x;
+            buf += c.s; x += larg(c);
+          }
+        }
+        if (buf) pag.drawText(buf, { x: xBuf, y, size: SIZE, font });
+        y -= LH;
+      }
+      y -= 7;
+    }
+    const oggi = new Date();
+    const nome = "selezione-" + oggi.getFullYear() + "-" + pad(oggi.getMonth() + 1) + "-" + pad(oggi.getDate()) + ".pdf";
+    await salva(nome, await doc.save(), "application/pdf");
+    msgPdf = "PDF salvato.";
+  } catch (err) {
+    const c = err && err.code;
+    msgPdf = c === "declined" ? "Salvataggio annullato."
+      : c === "host_unavailable" ? "Questa app non può salvare file: apri la pagina da un browser."
+      : "Impossibile creare il PDF.";
+  }
+  creando = false;
+  aggiornaPdf();
+}
+el("pdfBtn").addEventListener("click", creaPdf);
+
+// File messaggi<ggmmaaaa-ggmmaaaa>.txt con i messaggi selezionati
+const ggmmaaaa = iso => { const [y, m, d] = iso.split("-"); return d + m + y; };
+const SEPARATORE = "     ——-";
+function dividi(rest) {
+  const m = rest.match(/^([^:\n]{1,40}?)\s*:\s*([\s\S]*)$/);
+  return m ? { nome: m[1].trim(), testo: m[2] } : { nome: "", testo: rest };
+}
+async function creaTxt() {
+  const sel = voci.map((v, i) => ({ v, i })).filter(x => x.v.sel);
+  if (!sel.length || pdfOk !== true) return;
+  creando = true; msgPdf = ""; aggiornaPdf();
+  try {
+    let a = el("inizio").value, b = el("fine").value;
+    if (a && b && a > b) { a = ""; b = ""; }
+    const giorni = voci.filter(v => v.t !== null).map(v => v.day).sort();
+    if (!a) a = giorni[0] || "";
+    if (!b) b = giorni[giorni.length - 1] || "";
+    const nomi = [], righe = [];
+    let prec = -2;
+    sel.forEach(({ v, i }) => {
+      const p = dividi(v.rest);
+      if (p.nome && !nomi.includes(p.nome)) nomi.push(p.nome);
+      if (righe.length && i !== prec + 1) righe.push(SEPARATORE);
+      righe.push((v.t !== null ? v.quando : "Senza data") + " " + (p.nome ? p.nome + ": " : "") + p.testo.replace(/\s*\n\s*/g, " "));
+      prec = i;
+    });
+    const testa = [
+      "Periodo: " + (a && b ? "dal " + fmt(a) + " al " + fmt(b) : "non indicato"),
+      "Interlocutori: " + (nomi.join(", ") || "non indicati"),
+      ""
+    ];
+    const nome = "messaggi" + (a && b ? ggmmaaaa(a) + "-" + ggmmaaaa(b) : "") + ".txt";
+    await salva(nome, testa.concat(righe).join("\n") + "\n", "text/plain;charset=utf-8");
+    msgPdf = nome + " salvato.";
+  } catch (err) {
+    const c = err && err.code;
+    msgPdf = c === "declined" ? "Salvataggio annullato."
+      : c === "host_unavailable" ? "Questa app non può salvare file: apri la pagina da un browser."
+      : "Impossibile creare il file.";
+  }
+  creando = false;
+  aggiornaPdf();
+}
+el("txtBtn").addEventListener("click", creaTxt);
+
+el("annullaBtn").addEventListener("click", () => {
+  voci.forEach(v => { v.sel = false; });
+  document.querySelectorAll("#testo li.sel").forEach(li => {
+    li.classList.remove("sel");
+    const c = li.querySelector("input");
+    if (c) c.checked = false;
+  });
+  aggiornaIntestazioni();
+  scriviInfo();
+});
+
+el("filtroBtn").addEventListener("click", () => {
+  const aperto = el("pannello").classList.toggle("aperto");
+  el("filtroBtn").setAttribute("aria-expanded", aperto);
+  if (aperto) el("inizio").focus();
+});
+
+// Riconosce data (gg/mm/aa, gg/mm/aaaa, gg-mm-aaaa, gg.mm.aaaa, aaaa-mm-gg) e ora (hh:mm o hh:mm:ss) ovunque nella riga
+const RE_DATA = /(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})|(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})|(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2})(?!\d)/;
+const RE_ORA = /(?:^|[^\d])(\d{1,2}):(\d{2})(?::(\d{2}))?(?!\d)/;
+
+function leggiRiga(riga) {
+  const m = riga.match(RE_DATA);
+  if (!m) return { raw: riga, rest: riga, t: null };
+  let y, mo, d;
+  if (m[1]) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else if (m[4]) { d = +m[4]; mo = +m[5]; y = +m[6]; }
+  else { d = +m[7]; mo = +m[8]; y = 2000 + +m[9]; }
+  const dt = new Date(y, mo - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return { raw: riga, rest: riga, t: null };
+  let resto = riga.replace(m[0], " ");
+  let h = 0, mi = 0, sec = 0, haOra = false;
+  const o = resto.match(RE_ORA);
+  if (o && +o[1] < 24 && +o[2] < 60 && (!o[3] || +o[3] < 60)) {
+    h = +o[1]; mi = +o[2]; sec = o[3] ? +o[3] : 0; haOra = true;
+    resto = resto.replace(o[0], " ");
+  }
+  resto = resto.replace(/\[[\s,;]*\]/g, " ").replace(/\s+/g, " ").replace(/^[\s\-|;,:\[\]]+|[\s\-|;,:\[\]]+$/g, "");
+  return {
+    raw: riga,
+    rest: resto || riga,
+    t: new Date(y, mo - 1, d, h, mi, sec).getTime(),
+    day: y + "-" + pad(mo) + "-" + pad(d),
+    quando: pad(d) + "/" + pad(mo) + "/" + y + (haOra ? " " + pad(h) + ":" + pad(mi) : "")
+  };
+}
+
+const MESI = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
+const GIORNI = ["Domenica", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato"];
+const dataDaIso = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const isoDa = dt => dt.getFullYear() + "-" + pad(dt.getMonth() + 1) + "-" + pad(dt.getDate());
+const giornoMese = dt => pad(dt.getDate()) + "/" + pad(dt.getMonth() + 1);
+
+// Inserisce, prima di ogni nuovo mese, settimana e giorno, una riga con il selettore del gruppo
+function costruisciElementi(lista) {
+  const items = [];
+  let mese = null, sett = null, giorno = null;
+  lista.forEach(v => {
+    if (v.t !== null) {
+      const dt = dataDaIso(v.day);
+      const km = v.day.slice(0, 7);
+      const lun = new Date(dt); lun.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
+      const ks = km + "|" + isoDa(lun);
+      if (!mese || mese.k !== km) {
+        mese = { tipo: "m", k: km, msgs: [], label: MESI[dt.getMonth()] + " " + dt.getFullYear() };
+        sett = null; giorno = null; items.push({ g: mese });
+      }
+      if (!sett || sett.k !== ks) {
+        const dom = new Date(lun); dom.setDate(lun.getDate() + 6);
+        const primo = new Date(dt.getFullYear(), dt.getMonth(), 1);
+        const ultimo = new Date(dt.getFullYear(), dt.getMonth() + 1, 0);
+        sett = { tipo: "s", k: ks, msgs: [], label: "Settimana " + giornoMese(lun < primo ? primo : lun) + " \u2013 " + giornoMese(dom > ultimo ? ultimo : dom) };
+        giorno = null; items.push({ g: sett });
+      }
+      if (!giorno || giorno.k !== v.day) {
+        giorno = { tipo: "g", k: v.day, msgs: [], label: GIORNI[dt.getDay()] + " " + fmt(v.day) };
+        items.push({ g: giorno });
+      }
+      mese.msgs.push(v); sett.msgs.push(v); giorno.msgs.push(v);
+    }
+    items.push({ v });
+  });
+  return items;
+}
+
+function statoIntestazione(cb) {
+  const g = cb._g;
+  let n = 0;
+  for (const v of g.msgs) if (v.sel) n++;
+  cb.checked = n > 0 && n === g.msgs.length;
+  cb.indeterminate = n > 0 && n < g.msgs.length;
+}
+function aggiornaIntestazioni() {
+  document.querySelectorAll("#testo li.gr input").forEach(statoIntestazione);
+}
+
+function creaIntestazione(g) {
+  const li = document.createElement("li");
+  li.className = "gr " + g.tipo;
+  const cb = document.createElement("input");
+  cb.type = "checkbox";
+  cb._g = g;
+  const cosa = g.tipo === "m" ? "il mese" : g.tipo === "s" ? "la settimana" : "il giorno";
+  cb.setAttribute("aria-label", "Seleziona tutto " + cosa + ": " + g.label);
+  const lab = document.createElement("span");
+  lab.textContent = g.label + " (" + g.msgs.length + ")";
+  cb.addEventListener("change", () => {
+    const on = cb.checked;
+    g.msgs.forEach(v => {
+      v.sel = on;
+      if (v.li) { v.li.classList.toggle("sel", on); v.li.firstChild.checked = on; }
+    });
+    aggiornaIntestazioni();
+    scriviInfo();
+  });
+  li.append(cb, lab);
+  statoIntestazione(cb);
+  return li;
+}
+
+function render() {
+  const a = el("inizio").value, b = el("fine").value;
+  const box = el("testo"), info = el("info");
+  info.classList.remove("errore");
+  box.textContent = "";
+  el("eliminaBtn").disabled = !nomeFile;
+  aggiornaPdf();
+  if (!voci.length) {
+    box.className = "vuoto";
+    box.textContent = nomeFile ? "Il file non contiene righe di testo." : "Premi Upload per caricare un file .txt.";
+    info.textContent = nomeFile ? "File: " + nomeFile : "";
+    return;
+  }
+  box.className = "";
+  const errore = a && b && a > b;
+  const filtra = (a || b) && !errore;
+  const cercato = el("cerca").value.trim().toLowerCase();
+  const visibili = voci.filter(v => (!filtra || (v.t !== null && (!a || v.day >= a) && (!b || v.day <= b))) && (!cercato || v.low.includes(cercato)));
+  const ul = document.createElement("ul");
+  const creaLi = v => {
+    const li = document.createElement("li");
+    const q = document.createElement("span");
+    const r = document.createElement("span");
+    if (v.t !== null) { q.className = "quando"; q.textContent = v.quando; }
+    else { q.className = "quando senza"; q.textContent = "Senza data"; }
+    r.textContent = v.rest;
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = !!v.sel;
+    cb.setAttribute("aria-label", "Seleziona questa riga");
+    if (v.sel) li.className = "sel";
+    v.li = li;
+    cb.addEventListener("change", () => { v.sel = cb.checked; li.classList.toggle("sel", cb.checked); aggiornaIntestazioni(); scriviInfo(); });
+    li.append(cb, q, r);
+    return li;
+  };
+  // Con file molto grandi le righe vengono mostrate a blocchi mentre si scorre
+  const items = costruisciElementi(visibili);
+  voci.forEach(v => { v.li = null; });
+  const BLOCCO = 300;
+  let mostrate = 0;
+  const altre = () => {
+    const frag = document.createDocumentFragment();
+    const fine = Math.min(mostrate + BLOCCO, items.length);
+    for (; mostrate < fine; mostrate++) { const it = items[mostrate]; frag.append(it.g ? creaIntestazione(it.g) : creaLi(it.v)); }
+    ul.append(frag);
+  };
+  altre();
+  box.append(ul);
+  box.onscroll = () => { if (mostrate < items.length && box.scrollTop + box.clientHeight >= box.scrollHeight - 800) altre(); };
+  box.scrollTop = 0;
+  visCount = visibili.length;
+  scriviInfo();
+}
+
+function scriviInfo() {
+  msgPdf = "";
+  aggiornaPdf();
+  const a = el("inizio").value, b = el("fine").value, info = el("info");
+  info.classList.remove("errore");
+  if (a && b && a > b) {
+    info.classList.add("errore");
+    info.textContent = "La data di inizio deve precedere la data di fine.";
+    return;
+  }
+  const parti = ["File: " + nomeFile, visCount + " di " + voci.length + " righe"];
+  if (a || b) parti.push("Periodo" + (a ? " dal " + fmt(a) : "") + (b ? " al " + fmt(b) : ""));
+  const qq = el("cerca").value.trim();
+  if (qq) parti.push("Ricerca: \u201c" + qq + "\u201d");
+  const sel = voci.filter(v => v.sel).length;
+  if (sel) parti.push(sel + (sel === 1 ? " selezionata" : " selezionate"));
+  info.textContent = parti.join("  |  ");
+}
+
+let timerCerca = null;
+el("cerca").addEventListener("input", () => { clearTimeout(timerCerca); timerCerca = setTimeout(render, 250); });
+
+el("inizio").addEventListener("change", render);
+el("fine").addEventListener("change", render);
+el("azzera").addEventListener("click", () => { el("inizio").value = ""; el("fine").value = ""; render(); });
+
+el("uploadBtn").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el("file").click(); } });
+el("file").addEventListener("change", e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  if (!/\.txt$/i.test(f.name)) {
+    el("info").classList.add("errore");
+    el("info").textContent = "Scegli un file con estensione .txt.";
+    return;
+  }
+  const r = new FileReader();
+  r.onload = () => {
+    nomeFile = f.name;
+    const righe = String(r.result).replace(/^\uFEFF/, "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+    const lette = [];
+    righe.forEach(rg => {
+      const v = leggiRiga(rg);
+      const prec = lette[lette.length - 1];
+      if (v.t === null && prec && prec.t !== null) prec.rest += "\n" + rg;
+      else lette.push(v);
+    });
+    const con = lette.filter(v => v.t !== null).sort((x, y) => x.t - y.t);
+    const senza = lette.filter(v => v.t === null);
+    voci = con.concat(senza);
+    voci.forEach(v => { v.low = ((v.quando || "") + " " + v.rest).toLowerCase(); });
+    render();
+  };
+  r.onerror = () => {
+    el("info").classList.add("errore");
+    el("info").textContent = "Impossibile leggere il file.";
+  };
+  r.readAsText(f);
+});
+
+el("eliminaBtn").addEventListener("click", () => {
+  nomeFile = "";
+  voci = [];
+  render();
+});
+render();
+</script>
+</body>
+</html>
