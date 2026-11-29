@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Chatter</title>
+<title>WAexplorer</title>
 <style>
 :root {
   --bg: #f3f5f7;
@@ -98,11 +98,15 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 }
 #testo.vuoto { color: var(--muted); padding-top: 16px; }
 #testo ul { list-style: none; margin: 0; padding: 0; }
-#testo li { display: grid; grid-template-columns: auto 9.5em 1fr; align-items: start; gap: 12px; padding: 9px 6px; border-bottom: 1px solid var(--line); }
+#testo li { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 12px; padding: 9px 6px; border-bottom: 1px solid var(--line); }
 #testo li:last-child { border-bottom: 0; }
 #testo .quando { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
 #testo .senza { color: var(--muted); }
-#testo li span:last-child { white-space: pre-line; }
+#testo .testomsg { white-space: pre-line; }
+#testo .nome { font-weight: 600; color: hsl(var(--h, 0) 60% var(--nome-l, 38%)); }
+#testo .nome.n2 { color: #D97757; }
+:root[data-theme="dark"] #testo .nome { --nome-l: 72%; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #testo .nome { --nome-l: 72%; } }
 #testo li input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
 #testo li.sel { background: rgba(127, 127, 127, .16); }
 #testo li.gr { display: flex; align-items: center; gap: 12px; font-weight: 600; padding: 8px 6px; }
@@ -110,7 +114,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #testo li.gr.m input { accent-color: var(--accent-text); }
 #testo li.gr.s { background: rgba(127, 127, 127, .24); border-radius: 6px; margin-top: 6px; }
 #testo li.gr.g { color: var(--accent); }
-@media (max-width: 480px) { #testo li { grid-template-columns: auto 1fr; gap: 2px 12px; } #testo li input { grid-row: 1 / span 2; } }
+@media (max-width: 480px) { #testo li { gap: 12px; } }
 @media (prefers-reduced-motion: reduce) { #pannello { transition: none; } }
 footer { flex: none; background: var(--surface); border-top: 1px solid var(--line); }
 .piede { padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -155,7 +159,7 @@ footer { flex: none; background: var(--surface); border-top: 1px solid var(--lin
   </div>
 </footer>
 <input type="file" id="file" class="nascosto" accept=".txt,text/plain" tabindex="-1">
-<script src="pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js" crossorigin="anonymous"></script>
 <script>
 const el = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, "0");
@@ -405,6 +409,7 @@ function leggiRiga(riga) {
   };
 }
 
+let ordineNomi = [];
 const MESI = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
 const GIORNI = ["Domenica", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato"];
 const dataDaIso = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
@@ -500,10 +505,30 @@ function render() {
   const creaLi = v => {
     const li = document.createElement("li");
     const q = document.createElement("span");
-    const r = document.createElement("span");
     if (v.t !== null) { q.className = "quando"; q.textContent = v.quando; }
     else { q.className = "quando senza"; q.textContent = "Senza data"; }
-    r.textContent = v.rest;
+    // Prima riga: data e nome del mittente; sotto, il testo del messaggio
+    const corpo = document.createElement("div");
+    const testa = document.createElement("div");
+    const dv = dividi(v.rest);
+    const nome = dv.nome.replace(/[\u200E\u200F]/g, "").trim();
+    testa.append(q);
+    if (nome) {
+      const pos = ordineNomi.indexOf(nome);
+      let h = 145;
+      if (pos < 0 || pos > 1) {
+        h = 0;
+        for (const ch of nome) h = (h * 31 + ch.charCodeAt(0)) % 140;
+        h += 200;
+      }
+      const n = document.createElement("span");
+      n.className = "nome" + (pos === 1 ? " n2" : ""); n.textContent = nome; n.style.setProperty("--h", h);
+      testa.append(" ", n);
+    }
+    const t = document.createElement("div");
+    t.className = "testomsg";
+    t.textContent = (nome ? dv.testo : v.rest).replace(/^[\u200E\u200F\s]+/, "");
+    corpo.append(testa, t);
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.checked = !!v.sel;
@@ -511,7 +536,7 @@ function render() {
     if (v.sel) li.className = "sel";
     v.li = li;
     cb.addEventListener("change", () => { v.sel = cb.checked; li.classList.toggle("sel", cb.checked); aggiornaIntestazioni(); scriviInfo(); });
-    li.append(cb, q, r);
+    li.append(cb, corpo);
     return li;
   };
   // Con file molto grandi le righe vengono mostrate a blocchi mentre si scorre
@@ -584,6 +609,13 @@ el("file").addEventListener("change", e => {
     const senza = lette.filter(v => v.t === null);
     voci = con.concat(senza);
     voci.forEach(v => { v.low = ((v.quando || "") + " " + v.rest).toLowerCase(); });
+    // Ordine di comparsa dei mittenti: il primo verde, il secondo arancio, gli altri colori diversi
+    ordineNomi = [];
+    voci.forEach(v => {
+      if (v.t === null) return;
+      const n = dividi(v.rest).nome.replace(/[\u200E\u200F]/g, "").trim();
+      if (n && !ordineNomi.includes(n)) ordineNomi.push(n);
+    });
     render();
   };
   r.onerror = () => {
