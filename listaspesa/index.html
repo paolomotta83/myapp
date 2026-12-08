@@ -84,11 +84,11 @@ label.chk{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--tx)
 <div class="card"><div class="tot"><span>Totale</span><span class="big" id="t-all"></span></div></div>
 <h2 id="h-shop">Per negozio</h2>
 <div class="card" id="t-shop"></div>
-<h2>Per stanza</h2>
+<h2 id="h-room">Per stanza</h2>
 <div class="card" id="t-room"></div>
-<h2>Per tipologia</h2>
+<h2 id="h-type">Per tipologia</h2>
 <div class="card" id="t-type"></div>
-<h2>Per priorità</h2>
+<h2 id="h-prio">Per priorità</h2>
 <div class="card" id="t-prio"></div>
 </main>
 <section id="prev" hidden>
@@ -108,15 +108,16 @@ var S=null;
 try{S=JSON.parse(localStorage.getItem(KEY));}catch(e){}
 function norm(){
 if(!S)S={};
-if(!S.lists){S.lists={a:{rows:S.rows||[]},s:{rows:[]}};if(S.blocks)S.cb={a:S.blocks};delete S.rows;delete S.blocks;}
+if(!S.lists){S.lists={a:{rows:S.rows||[]}};if(S.blocks)S.cb={a:S.blocks};delete S.rows;delete S.blocks;}
 if(!S.cb)S.cb={};
-var NAMES={a:"Lista acquisti",s:"Lista Negozio"};
+var NAMES={a:"Lista acquisti"};
 Object.keys(S.lists).forEach(function(k){var l=S.lists[k];if(l.blocks){if(!S.cb[k])S.cb[k]=l.blocks;delete l.blocks;}});
+Object.keys(S.lists).forEach(function(id){var l0=S.lists[id];if(l0.type==="n"||(!l0.type&&id==="s"))delete S.lists[id];});
 if(!S.order)S.order=Object.keys(S.lists);
 S.order=S.order.filter(function(id){return S.lists[id];});
 if(!S.order.length){S.lists.a={name:NAMES.a,rows:[]};S.order=["a"];}
 S.order.forEach(function(id){
-  var l=S.lists[id];if(!l.name)l.name=NAMES[id]||"Lista";if(!l.type)l.type=id==="s"?"n":"a";if(l.type==="n"&&l.name==="Lista spese")l.name="Lista Negozio";if(!l.rows)l.rows=[];
+  var l=S.lists[id];if(!l.name)l.name=NAMES[id]||"Lista";if(!l.rows)l.rows=[];
   l.rows=l.rows.filter(function(r){return r.n||r.p||r.r||r.s||r.t||r.q||r.l||r.o;});
   l.rows.forEach(function(r){if(r.q==="Non differibile")r.q="Urgente";});
 });
@@ -126,6 +127,7 @@ S.prios=S.prios.map(function(x){return x==="Non differibile"?"Urgente":x;});
 if(!S.cs)S.cs=[S.cl||"a"];delete S.cl;
 S.cs=S.cs.filter(function(id){return S.lists[id];});
 if(!S.cs.length)S.cs=[S.order[0]];
+Object.keys(S.cb).forEach(function(k){if(k.split("+").some(function(id){return !S.lists[id];}))delete S.cb[k];});
 }
 norm();
 var T=(S.tab==="c"||S.lists[S.tab])?S.tab:S.order[0],adding=null,le=null;
@@ -165,17 +167,12 @@ function extra(r){
   if(r.o)h+='<div style="white-space:pre-wrap;margin-top:6px;font-size:14px">'+esc(r.o)+'</div>';
   return h;
 }
-function isN(){return !!(S.lists[T]&&S.lists[T].type==="n");}
-function selRows(r,i){
-  if(isN())return '<div class="row3"><div>'+sel(i,"r",S.rooms,r.r,"Stanza")+'</div><div>'+sel(i,"t",S.types,r.t,"Tipologia")+'</div></div><div class="row3"><div>'+sel(i,"q",S.prios,r.q,"Priorità")+'</div><div></div></div>';
-  return '<div class="row3"><div>'+sel(i,"r",S.rooms,r.r,"Stanza")+'</div><div>'+sel(i,"s",S.shops,r.s,"Negozio")+'</div></div>'+
-  '<div class="row3"><div>'+sel(i,"t",S.types,r.t,"Tipologia")+'</div><div>'+sel(i,"q",S.prios,r.q,"Priorità")+'</div></div>';
-}
 function editCard(r,i){
   return '<div class="card">'+
   '<div class="row2"><div><label>Oggetto</label><input data-i="'+i+'" data-f="n" value="'+esc(r.n)+'" placeholder="Es. Divano"></div>'+
   '<div><label>Prezzo (€)</label><input data-i="'+i+'" data-f="p" type="number" inputmode="decimal" step="0.01" min="0" value="'+esc(r.p)+'"></div></div>'+
-  selRows(r,i)+
+  '<div class="row3"><div>'+sel(i,"r",S.rooms,r.r,"Stanza")+'</div><div>'+sel(i,"s",S.shops,r.s,"Negozio")+'</div></div>'+
+  '<div class="row3"><div>'+sel(i,"t",S.types,r.t,"Tipologia")+'</div><div>'+sel(i,"q",S.prios,r.q,"Priorità")+'</div></div>'+
   '<label>Link del negozio</label><input data-i="'+i+'" data-f="l" type="text" value="'+esc(r.l)+'" placeholder="Link, link Google Maps o indirizzo">'+
   '<label style="margin-top:8px">Note</label><textarea data-i="'+i+'" data-f="o" rows="2" placeholder="Note">'+esc(r.o)+'</textarea>'+
   '<div class="foot">'+link(r)+'<button class="ico del" data-del="'+i+'" aria-label="Elimina">'+TRASH+'</button><button data-save="'+i+'">Salva</button></div></div>';
@@ -183,7 +180,7 @@ function editCard(r,i){
 function readCard(r,i){
   var p=parseFloat(r.p);
   return '<div class="card'+(r.q==="Urgente"?' urg':'')+'"><div class="tot" style="border:0;padding:0 0 6px"><b>'+esc(r.n)+'</b><b>'+(isNaN(p)?'—':eur.format(p))+'</b></div>'+
-  '<div class="mut">'+esc(r.r||'Senza stanza')+(isN()?'':' · '+esc(r.s||'Senza negozio'))+(r.t?' · '+esc(r.t):'')+(r.q?' · '+esc(r.q):'')+'</div>'+extra(r)+
+  '<div class="mut">'+esc(r.r||'Senza stanza')+' · '+esc(r.s||'Senza negozio')+(r.t?' · '+esc(r.t):'')+(r.q?' · '+esc(r.q):'')+'</div>'+extra(r)+
   '<div class="foot">'+link(r)+'<button class="ico" data-edit="'+i+'" aria-label="Modifica">'+PENCIL+'</button><button class="ico del" data-del="'+i+'" aria-label="Elimina">'+TRASH+'</button></div></div>';
 }
 function render(){
@@ -209,7 +206,6 @@ function totals(){
   rows.forEach(function(r){var v=parseFloat(r.p);if(!isNaN(v))all+=v;});
   document.getElementById("t-all").textContent=eur.format(all);
   document.getElementById("t-shop").innerHTML=list(group(rows,"s","Senza negozio"));
-  var hs=isN();document.getElementById("t-shop").hidden=hs;document.getElementById("h-shop").hidden=hs;
   document.getElementById("t-room").innerHTML=list(group(rows,"r","Senza stanza"));
   document.getElementById("t-type").innerHTML=list(group(rows,"t","Senza tipologia"));
   document.getElementById("t-prio").innerHTML=list(group(rows,"q","Senza priorità"));
@@ -378,19 +374,17 @@ function setTab(t,edit){
   if(t==="c")renderConto();else{renderHead();render();}
   window.scrollTo(0,0);
 }
-function askList(){bar("Che tipo di lista vuoi creare?",[["Lista acquisti",function(){addList("a");}],["Lista Negozio",function(){addList("n");}],["Annulla",hideBar]]);}
-function addList(type){
-  hideBar();
+function addList(){
   var id="l"+Date.now().toString(36);
-  var base=type==="n"?"Nuova lista negozio":"Nuova lista acquisti",name=base,k=2;
+  var base="Nuova lista",name=base,k=2;
   while(S.order.some(function(x){return S.lists[x].name===name;}))name=base+" "+(k++);
-  S.lists[id]={name:name,type:type,rows:[]};
+  S.lists[id]={name:name,rows:[]};
   S.order.push(id);
   setTab(id,"ren");
 }
 tabin.addEventListener("click",function(e){
   var b=e.target.closest("button");if(!b)return;
-  if(b.dataset.addlist)askList();
+  if(b.dataset.addlist)addList();
   else if(b.dataset.act==="conti")setTab(T==="c"?(lastList&&has(S.lists,lastList)?lastList:S.order[0]):"c");
   else if(b.dataset.tab)setTab(b.dataset.tab);
 });
@@ -410,7 +404,7 @@ function toLst(){
   S.prios.forEach(function(v){o.push("PRIORITA\t"+enc(v));});
   S.order.forEach(function(id){
     var l=S.lists[id];
-    o.push("","LISTA\t"+id+"\t"+enc(l.name)+"\t"+(l.type==="n"?"n":"a"));
+    o.push("","LISTA\t"+id+"\t"+enc(l.name));
     l.rows.forEach(function(r){o.push(["VOCE",id,r.n,r.p,r.r,r.s,r.t,r.q,r.l].map(enc).join("\t")+"\t"+(r.d?1:0)+"\t"+enc(r.o));});
   });
   Object.keys(S.cb).forEach(function(k){S.cb[k].forEach(function(c){o.push(["SELEZIONE",k,c.q,c.s,c.r,c.t].map(enc).join("\t"));});});
@@ -432,7 +426,8 @@ function parseLst(txt){
     else if(k==="NEGOZIO")N.shops.push(dec(f[1]||""));
     else if(k==="TIPOLOGIA")N.types.push(dec(f[1]||""));
     else if(k==="PRIORITA")N.prios.push(dec(f[1]||""));
-    else if(k==="LISTA"){if(!okId(f[1])||has(N.lists,f[1]))return;N.lists[f[1]]={name:dec(f[2]||"")||"Lista",type:(f[3]==="n"||(f[3]===undefined&&f[1]==="s"))?"n":"a",rows:[]};N.order.push(f[1]);}
+    else if(k==="LISTA"){if(!okId(f[1])||has(N.lists,f[1]))return;if(f[3]==="n"||(f[3]===undefined&&f[1]==="s"))return;
+      N.lists[f[1]]={name:dec(f[2]||"")||"Lista",rows:[]};N.order.push(f[1]);}
     else if(k==="VOCE"){
       if(!has(N.lists,f[1]))return;
       var r={n:dec(f[2]||""),p:dec(f[3]||""),r:dec(f[4]||""),s:dec(f[5]||""),t:dec(f[6]||""),q:dec(f[7]||""),l:dec(f[8]||"")};
